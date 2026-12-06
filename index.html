@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#14243a">
+<title>Painel administrativo | Giovanna &amp; Guilherme</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--navy:#14243a;--blue:#263e5d;--bg:#f4f5f7;--white:#fff;--text:#26313e;--muted:#77808b;--border:#e4e7eb;--danger:#9b3d3d;--green:#246b4b}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--navy);color:#fff;padding:24px max(20px,calc((100% - 1100px)/2))}
+header h1{font-family:Georgia,serif;font-weight:normal;margin:0 0 6px}header p{margin:0;opacity:.82}
+main{width:min(1100px,94%);margin:28px auto}.card{background:#fff;border-radius:12px;padding:22px;margin-bottom:18px;box-shadow:0 2px 12px #14243a0c}
+h2{color:var(--navy);font-size:19px;margin-top:0}label{display:block;font-size:13px;font-weight:bold;margin:8px 0}
+input,select,button{width:100%;padding:12px;margin:6px 0 12px;border:1px solid var(--border);border-radius:7px;font-size:15px}
+button{background:var(--navy);color:#fff;border:0;cursor:pointer;font-weight:600}button:disabled{opacity:.55;cursor:wait}
+button.secondary{background:var(--blue)}button.danger{background:var(--danger)}button.light{background:#eef1f5;color:var(--navy);border:1px solid var(--border)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}.stat{background:#f4f6f9;padding:18px;border-radius:9px}
+.stat strong{display:block;font-size:27px;color:var(--navy);margin-top:8px}
+.muted{color:var(--muted);font-size:13px}.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:760px}th,td{padding:10px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
+th{color:var(--muted)}td select{min-width:120px;margin:0}.hidden{display:none!important}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:12px}.topline button{width:auto;min-width:110px}
+.code{font-family:monospace;font-weight:bold;letter-spacing:.5px;color:var(--navy);white-space:nowrap}
+#message,#loginMessage{margin:10px 0;color:var(--blue);white-space:pre-wrap}.formgrid{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.group-row{padding:13px 0;border-bottom:1px solid var(--border);display:grid;grid-template-columns:1.2fr 1fr auto;gap:12px;align-items:center}
+.group-row:last-child{border-bottom:0}.code-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.code-line button{width:auto;margin:0;padding:8px 10px;font-size:12px}
+.notice{background:#f4f6f9;border-radius:8px;padding:12px;color:var(--muted);font-size:13px;line-height:1.5}
+@media(max-width:650px){header{padding:22px 5%}.card{padding:17px}.topline{align-items:flex-start;flex-direction:column}.topline button{width:100%}.formgrid{grid-template-columns:1fr}.group-row{grid-template-columns:1fr;gap:5px}}
+</style>
+</head>
+<body>
+<header><h1>Giovanna &amp; Guilherme</h1><p>Painel administrativo · Casamento 17.07.2027</p></header>
+<main>
+<section class="card" id="login">
+<h2>Acesso administrativo</h2><p class="muted">Entre com o e-mail e a senha de uma conta autorizada.</p>
+<form id="loginForm">
+<input id="email" type="email" autocomplete="username" placeholder="Seu e-mail" required>
+<input id="password" type="password" autocomplete="current-password" placeholder="Sua senha" required>
+<button id="loginButton" type="submit">Entrar no painel</button>
+</form><p id="loginMessage" class="muted" role="status"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card topline"><div><h2 style="margin-bottom:5px">Visão geral</h2><p class="muted" style="margin:0">Gerencie convites individuais e em grupo.</p></div><button class="danger" id="logoutButton" type="button">Sair da conta</button></div>
+
+<div class="grid">
+<div class="stat">Total de convidados<strong id="total">0</strong></div>
+<div class="stat">Confirmados<strong id="confirmed">0</strong></div>
+<div class="stat">Pendentes<strong id="pending">0</strong></div>
+<div class="stat">Recusados<strong id="declined">0</strong></div>
+</div>
+
+<div class="card">
+<h2>Criar grupo de convite</h2>
+<form id="familyForm">
+<label for="familyName">Nome para identificar o grupo</label>
+<input id="familyName" maxlength="120" placeholder="Ex.: Família Genildo, Amigos do trabalho" required>
+<button id="addFamilyButton" type="submit">Criar grupo e gerar código</button>
+</form>
+<p class="muted">Cada grupo recebe um código compartilhado. Depois, adicione os convidados individualmente a esse grupo.</p>
+<div id="familyList" class="muted">Carregando grupos...</div>
+</div>
+
+<div class="card">
+<h2>Cadastrar convidado</h2>
+<form id="guestForm">
+<div class="formgrid">
+<div><label for="guestName">Nome completo</label><input id="guestName" maxlength="160" placeholder="Nome completo do convidado" required></div>
+<div><label for="guestCategory">Categoria</label><select id="guestCategory" required>
+<option value="Família">Família</option><option value="Amigos">Amigos</option><option value="Igreja">Igreja</option><option value="Trabalho">Trabalho</option><option value="Outros">Outros</option>
+</select></div>
+</div>
+<label for="inviteType">Tipo de convite</label>
+<select id="inviteType">
+<option value="individual">Individual — código exclusivo</option>
+<option value="group">Em grupo — código compartilhado</option>
+</select>
+<div id="groupSelectWrap" class="hidden">
+<label for="guestFamily">Selecione o grupo de convite</label>
+<select id="guestFamily"><option value="">Selecione um grupo</option></select>
+<p class="muted">O convidado ficará vinculado ao grupo e poderá ser localizado pelo código individual ou pelo código compartilhado do grupo.</p>
+</div>
+<button id="addGuestButton" type="submit">Adicionar convidado</button>
+</form>
+<div class="notice">Importante: para um convite em grupo, crie primeiro o grupo acima. Depois cadastre cada integrante escolhendo o mesmo grupo. Para um convite individual, mantenha a opção “Individual”.</div>
+</div>
+
+<div class="card">
+<h2>Cadastrar mesa</h2>
+<form id="tableForm">
+<div class="formgrid">
+<div><label for="tableNumber">Número da mesa</label><input id="tableNumber" type="number" min="1" step="1" placeholder="Número da mesa" required></div>
+<div><label for="tableCapacity">Capacidade</label><input id="tableCapacity" type="number" min="1" step="1" placeholder="Lugares" required></div>
+</div>
+<button type="submit">Cadastrar mesa</button>
+</form>
+</div>
+
+<div class="card">
+<h2>Lista de convidados</h2>
+<div class="formgrid">
+<div><label for="search">Pesquisar nome</label><input id="search" type="search" placeholder="Pesquisar convidado pelo nome"></div>
+<div><label for="categoryFilter">Filtrar categoria</label><select id="categoryFilter"><option value="">Todas as categorias</option><option>Família</option><option>Amigos</option><option>Igreja</option><option>Trabalho</option><option>Outros</option></select></div>
+</div>
+<div class="table-scroll"><table><thead><tr><th>Nome</th><th>Categoria</th><th>Grupo</th><th>Código individual</th><th>Presença</th><th>Mesa</th></tr></thead><tbody id="guestList"></tbody></table></div>
+</div>
+
+<div class="card"><h2>Mesas cadastradas</h2><div id="tableList" class="muted">Nenhuma mesa cadastrada.</div></div>
+</section>
+<p id="message" role="status" aria-live="polite"></p>
+</main>
+
+<script>
+const SUPABASE_URL="https://wcuexfoaqvvppjebsoxy.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_scP_5CLFw4879gdlwrSykg_YyHsAtvT";
+let db,guests=[],tables=[],families=[];
+const $=id=>document.getElementById(id);
+function aviso(t){$("message").textContent=t}
+function configurar(){
+  if(!window.supabase){$("loginMessage").textContent="Não foi possível carregar o Supabase. Atualize a página.";return false}
+  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  return true;
+}
+function mostrarLogin(){$("dashboard").classList.add("hidden");$("login").classList.remove("hidden")}
+async function verificarAcesso(){
+  const {data:{user},error:userError}=await db.auth.getUser();
+  if(userError||!user){mostrarLogin();return}
+  const {data:autorizado,error}=await db.rpc("is_admin");
+  if(error){$("loginMessage").textContent="Erro ao verificar autorização: "+error.message;return}
+  if(autorizado!==true){await db.auth.signOut();mostrarLogin();$("loginMessage").textContent="Esta conta não está autorizada como administradora.";return}
+  $("login").classList.add("hidden");$("dashboard").classList.remove("hidden");
+  await carregarDados();
+}
+$("loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();$("loginButton").disabled=true;$("loginMessage").textContent="Verificando acesso...";
+  const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+  $("loginButton").disabled=false;
+  if(error){$("loginMessage").textContent="Não foi possível entrar. Confira o e-mail e a senha.";return}
+  await verificarAcesso();
+});
+$("logoutButton").addEventListener("click",async()=>{await db.auth.signOut();mostrarLogin();aviso("Você saiu do painel.")});
+async function carregarDados(){
+  aviso("Atualizando informações...");
+  const [g,t,f]=await Promise.all([
+    db.from("guests").select("id,full_name,category,access_code,attendance_status,table_id,family_id").order("full_name"),
+    db.from("dining_tables").select("id,table_number,capacity").order("table_number"),
+    db.from("families").select("id,family_name,access_code").order("family_name")
+  ]);
+  if(g.error||t.error||f.error){
+    aviso("Erro ao carregar: "+(g.error?.message||t.error?.message||f.error?.message));
+    return;
+  }
+  guests=g.data||[];tables=t.data||[];families=f.data||[];
+  atualizarResumo();atualizarFamilias();mostrarConvidados();mostrarMesas();
+  aviso("Informações atualizadas.");
+}
+function atualizarResumo(){
+  $("total").textContent=guests.length;
+  $("confirmed").textContent=guests.filter(x=>x.attendance_status==="confirmed").length;
+  $("pending").textContent=guests.filter(x=>x.attendance_status==="pending").length;
+  $("declined").textContent=guests.filter(x=>x.attendance_status==="declined").length;
+}
+function copiarCodigo(code){
+  if(!code){aviso("Este registro ainda não possui código.");return}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(code).then(()=>aviso("Código copiado: "+code)).catch(()=>aviso("Não foi possível copiar automaticamente. Código: "+code));
+  }else{aviso("Copie este código: "+code)}
+}
+function atualizarFamilias(){
+  const sel=$("guestFamily"),old=sel.value;
+  sel.replaceChildren(new Option("Selecione um grupo",""));
+  families.forEach(f=>sel.add(new Option(f.family_name,f.id)));
+  if(families.some(f=>f.id===old))sel.value=old;
+  const area=$("familyList");area.replaceChildren();
+  if(!families.length){area.textContent="Nenhum grupo criado ainda.";return}
+  families.forEach(f=>{
+    const row=document.createElement("div");row.className="group-row";
+    const name=document.createElement("strong");name.textContent=f.family_name;
+    const codeLine=document.createElement("div");codeLine.className="code-line";
+    const code=document.createElement("span");code.className="code";code.textContent=f.access_code||"Código não encontrado";
+    const copy=document.createElement("button");copy.type="button";copy.className="light";copy.textContent="Copiar código";
+    copy.addEventListener("click",()=>copiarCodigo(f.access_code));
+    codeLine.append(code,copy);
+    const count=document.createElement("span");count.className="muted";
+    const n=guests.filter(g=>g.family_id===f.id).length;
+    count.textContent=n+" integrante(s)";
+    row.append(name,codeLine,count);area.append(row);
+  });
+}
+$("familyForm").addEventListener("submit",async e=>{
+  e.preventDefault();const family_name=$("familyName").value.trim();if(!family_name)return;
+  const b=$("addFamilyButton");b.disabled=true;
+  const {data,error}=await db.from("families").insert({family_name}).select("id,family_name,access_code").single();
+  b.disabled=false;
+  if(error){aviso("Não foi possível criar o grupo: "+error.message);return}
+  e.target.reset();aviso("Grupo criado! Código compartilhado: "+data.access_code);
+  await carregarDados();
+});
+$("inviteType").addEventListener("change",()=>{
+  const isGroup=$("inviteType").value==="group";
+  $("groupSelectWrap").classList.toggle("hidden",!isGroup);
+  $("guestFamily").required=isGroup;
+});
+$("guestForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const full_name=$("guestName").value.trim(),category=$("guestCategory").value;
+  const isGroup=$("inviteType").value==="group";
+  const family_id=isGroup?$("guestFamily").value:null;
+  if(!full_name)return;
+  if(isGroup&&!family_id){aviso("Selecione o grupo de convite.");return}
+  const b=$("addGuestButton");b.disabled=true;
+  const {data,error}=await db.from("guests").insert({full_name,category,family_id,attendance_status:"pending"}).select("id,access_code").single();
+  b.disabled=false;
+  if(error){aviso("Não foi possível cadastrar o convidado: "+error.message);return}
+  $("guestName").value="";
+  aviso("Convidado cadastrado! Código individual: "+(data.access_code||"não retornado")+(isGroup?" · Também pertence ao grupo selecionado.":""));
+  await carregarDados();
+});
+$("tableForm").addEventListener("submit",async e=>{
+  e.preventDefault();const table_number=Number($("tableNumber").value),capacity=Number($("tableCapacity").value);
+  if(!Number.isInteger(table_number)||table_number<1||!Number.isInteger(capacity)||capacity<1){aviso("Informe número e capacidade válidos.");return}
+  const {error}=await db.from("dining_tables").insert({table_number,capacity});
+  if(error){aviso("Erro ao cadastrar mesa: "+error.message);return}
+  e.target.reset();aviso("Mesa cadastrada.");await carregarDados();
+});
+$("search").addEventListener("input",mostrarConvidados);
+$("categoryFilter").addEventListener("change",mostrarConvidados);
+function mostrarConvidados(){
+  const q=$("search").value.toLocaleLowerCase("pt-BR"),cat=$("categoryFilter").value,tb=$("guestList");
+  tb.replaceChildren();
+  guests.filter(g=>g.full_name.toLocaleLowerCase("pt-BR").includes(q)&&(!cat||g.category===cat)).forEach(g=>{
+    const tr=document.createElement("tr");
+    const name=document.createElement("td");name.textContent=g.full_name;
+    const category=document.createElement("td");category.textContent=g.category||"Outros";
+    const familyCell=document.createElement("td");familyCell.textContent=families.find(f=>f.id===g.family_id)?.family_name||"Individual";
+    const code=document.createElement("td");code.className="code";code.textContent=g.access_code||"—";
+    const statusCell=document.createElement("td"),status=document.createElement("select");
+    [["pending","Pendente"],["confirmed","Confirmado"],["declined","Recusado"]].forEach(([v,l])=>status.add(new Option(l,v)));
+    status.value=g.attendance_status||"pending";
+    status.addEventListener("change",()=>alterarStatus(g.id,status.value));statusCell.append(status);
+    const tableCell=document.createElement("td"),table=document.createElement("select");table.add(new Option("Sem mesa",""));
+    tables.forEach(t=>table.add(new Option("Mesa "+t.table_number,t.id)));
+    table.value=g.table_id||"";table.addEventListener("change",()=>alterarMesa(g.id,table.value||null));tableCell.append(table);
+    tr.append(name,category,familyCell,code,statusCell,tableCell);tb.append(tr);
+  });
+  if(!tb.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.textContent="Nenhum convidado encontrado.";tr.append(td);tb.append(tr)}
+}
+async function alterarStatus(id,status){
+  const {error}=await db.from("guests").update({attendance_status:status}).eq("id",id);
+  if(error){aviso("Erro ao atualizar presença: "+error.message);return}
+  await carregarDados();
+}
+async function alterarMesa(id,table_id){
+  const {error}=await db.from("guests").update({table_id}).eq("id",id);
+  if(error){aviso("Erro ao atualizar mesa: "+error.message);return}
+  await carregarDados();
+}
+function mostrarMesas(){
+  const area=$("tableList");area.replaceChildren();
+  if(!tables.length){area.textContent="Nenhuma mesa cadastrada.";return}
+  tables.forEach(t=>{
+    const p=document.createElement("p");
+    const ocup=guests.filter(g=>g.table_id===t.id).length;
+    p.textContent=`Mesa ${t.table_number} · ${ocup}/${t.capacity} lugares ocupados`;
+    area.append(p);
+  });
+}
+if(configurar()){
+  db.auth.onAuthStateChange((event,session)=>{
+    if(event==="SIGNED_OUT")mostrarLogin();
+    else if(event==="SIGNED_IN"&&session)setTimeout(verificarAcesso,0);
+  });
+  db.auth.getSession().then(({data,error})=>{if(!error&&data.session)verificarAcesso()});
+}
+</script>
+</body>
+</html>
